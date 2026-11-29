@@ -1,4 +1,8 @@
 // schema.prisma
+//
+// Modelo de dados do questionário conforme a "Especificação do Questionário de
+// Afinidade" (PO, 27/10/2026): 8 tabelas do questionário + trilhas.
+// Diagrama ER e decisões: docs/modelagem-banco.md
 
 generator client {
   provider            = "prisma-client"
@@ -14,141 +18,164 @@ datasource db {
   // PrismaClient via driver adapter (src/prisma/prisma.service.ts).
 }
 
-model Usuario {
-  id              String      @id @default(uuid())
-  nome            String
-  email           String      @unique
-  senhaHash       String      @map("senha_hash")
-  dataNascimento  DateTime?   @map("data_nascimento")
-  criadoEm        DateTime    @default(now()) @map("criado_em")
+enum StatusAvaliacao {
+  EM_ANDAMENTO
+  CONCLUIDA
+}
 
-  // Relações
-  avaliacoes      Avaliacao[]
+model Usuario {
+  id             String    @id @default(uuid())
+  nome           String
+  email          String    @unique
+  senhaHash      String    @map("senha_hash")
+  dataNascimento DateTime? @map("data_nascimento")
+  criadoEm       DateTime  @default(now()) @map("criado_em")
+  atualizadoEm   DateTime  @default(now()) @updatedAt @map("atualizado_em")
+
+  avaliacoes Avaliacao[]
 
   @@map("usuarios")
 }
 
 model Area {
-  id              String             @id @default(uuid())
-  nome            String
-  descricao       String?
-  icone           String?
+  id        Int     @id @default(autoincrement())
+  codigo    String  @unique // DEV, UX, QA, DSO, DAD, PRD
+  nome      String
+  descricao String
+  ordem     Int
+  ativa     Boolean @default(true)
 
-  // Relações
-  avaliacoesVencedoras Avaliacao[]       @relation("AreaResultado")
-  alternativasPeso     AlternativaPeso[]
+  perguntas            Pergunta[]
+  respostas            Resposta[]
   resultados           ResultadoArea[]
+  avaliacoesPrincipais Avaliacao[]      @relation("AreaPrincipal")
   trilhas              TrilhaConteudo[]
 
   @@map("areas")
 }
 
 model Pergunta {
-  id          String        @id @default(uuid())
-  enunciado   String
-  ordem       Int
-  ativa       Boolean       @default(true)
+  id           Int      @id @default(autoincrement())
+  codigo       String   @unique // DEV-01 …
+  enunciado    String
+  areaId       Int      @map("area_id")
+  peso         Decimal  @default(1.00) @db.Decimal(4, 2)
+  ativa        Boolean  @default(true)
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em")
 
-  // Relações
-  alternativas Alternativa[]
-  respostas    Resposta[]
+  area               Area                @relation(fields: [areaId], references: [id])
+  avaliacaoPerguntas AvaliacaoPergunta[]
+  respostas          Resposta[]
 
+  @@index([areaId])
   @@map("perguntas")
 }
 
-model Alternativa {
-  id          String            @id @default(uuid())
-  texto       String
-  perguntaId  String            @map("pergunta_id")
+/// Escala única de 5 opções (valor 0 a 4). O valor nunca vai para o cliente.
+model OpcaoResposta {
+  id     Int    @id @default(autoincrement())
+  rotulo String
+  valor  Int
+  ordem  Int    @unique
 
-  // Relações
-  pergunta    Pergunta          @relation(fields: [perguntaId], references: [id], onDelete: Cascade)
-  pesos       AlternativaPeso[]
-  respostas   Resposta[]
+  respostas Resposta[]
 
-  // Necessário para a FK composta de Resposta (alternativa pertence à pergunta)
-  @@unique([id, perguntaId])
-  @@index([perguntaId])
-  @@map("alternativas")
-}
-
-// Tabela associativa N:N com payload (peso)
-model AlternativaPeso {
-  alternativaId String      @map("alternativa_id")
-  areaId        String      @map("area_id")
-  peso          Int
-
-  // Relações
-  alternativa   Alternativa @relation(fields: [alternativaId], references: [id], onDelete: Cascade)
-  area          Area        @relation(fields: [areaId], references: [id], onDelete: Cascade)
-
-  // Chave primária composta
-  @@id([alternativaId, areaId])
-  @@index([areaId])
-  @@map("alternativa_peso")
+  @@map("opcoes_resposta")
 }
 
 model Avaliacao {
   id              String          @id @default(uuid())
   usuarioId       String          @map("usuario_id")
+  status          StatusAvaliacao @default(EM_ANDAMENTO)
   iniciadaEm      DateTime        @default(now()) @map("iniciada_em")
   concluidaEm     DateTime?       @map("concluida_em")
-  areaResultadoId String?         @map("area_resultado_id")
+  areaPrincipalId Int?            @map("area_principal_id")
+  perfilHibrido   Boolean         @default(false) @map("perfil_hibrido")
 
-  // Relações
-  usuario         Usuario         @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  areaResultado   Area?           @relation("AreaResultado", fields: [areaResultadoId], references: [id])
-  respostas       Resposta[]
-  resultadosArea  ResultadoArea[]
+  usuario        Usuario             @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  areaPrincipal  Area?               @relation("AreaPrincipal", fields: [areaPrincipalId], references: [id])
+  perguntas      AvaliacaoPergunta[]
+  respostas      Resposta[]
+  resultadosArea ResultadoArea[]
+  trilhaIa       TrilhaIa?
 
-  @@index([usuarioId])
+  @@index([usuarioId, status])
   @@map("avaliacoes")
 }
 
+/// Congela quais perguntas entram na avaliação e em que ordem (RN04, RN14).
+model AvaliacaoPergunta {
+  avaliacaoId String @map("avaliacao_id")
+  perguntaId  Int    @map("pergunta_id")
+  ordem       Int
+
+  avaliacao Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  pergunta  Pergunta  @relation(fields: [perguntaId], references: [id])
+
+  @@id([avaliacaoId, perguntaId])
+  @@unique([avaliacaoId, ordem])
+  @@map("avaliacao_perguntas")
+}
+
+/// valor, peso e area_id são cópias do momento da resposta (RN11).
 model Resposta {
-  id             String      @id @default(uuid())
-  avaliacaoId    String      @map("avaliacao_id")
-  perguntaId     String      @map("pergunta_id")
-  alternativaId  String      @map("alternativa_id")
+  id           String   @id @default(uuid())
+  avaliacaoId  String   @map("avaliacao_id")
+  perguntaId   Int      @map("pergunta_id")
+  opcaoId      Int      @map("opcao_id")
+  valor        Int
+  peso         Decimal  @db.Decimal(4, 2)
+  areaId       Int      @map("area_id")
+  respondidaEm DateTime @default(now()) @updatedAt @map("respondida_em")
 
-  // Relações
-  avaliacao      Avaliacao   @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
-  pergunta       Pergunta    @relation(fields: [perguntaId], references: [id])
-  // FK composta: garante que a alternativa escolhida pertence à pergunta respondida
-  alternativa    Alternativa @relation(fields: [alternativaId, perguntaId], references: [id, perguntaId])
+  avaliacao Avaliacao     @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  pergunta  Pergunta      @relation(fields: [perguntaId], references: [id])
+  opcao     OpcaoResposta @relation(fields: [opcaoId], references: [id])
+  area      Area          @relation(fields: [areaId], references: [id])
 
-  // Uma resposta por pergunta em cada avaliação
   @@unique([avaliacaoId, perguntaId])
-  @@index([perguntaId])
-  @@index([alternativaId])
   @@map("respostas")
 }
 
-// Guarda o ranking completo (Ex: 45% Dev, 30% QA...)
 model ResultadoArea {
-  avaliacaoId    String    @map("avaliacao_id")
-  areaId         String    @map("area_id")
-  pontuacao      Int
-  percentual     Float     // Pode usar Decimal dependendo da precisão desejada
+  avaliacaoId String  @map("avaliacao_id")
+  areaId      Int     @map("area_id")
+  pontos      Decimal @db.Decimal(6, 2)
+  pontosMax   Decimal @map("pontos_max") @db.Decimal(6, 2)
+  percentual  Decimal @db.Decimal(5, 2)
+  qtdSempre   Int     @map("qtd_sempre")
+  posicao     Int
+  principal   Boolean @default(false)
 
-  // Relações
-  avaliacao      Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
-  area           Area      @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  avaliacao Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  area      Area      @relation(fields: [areaId], references: [id])
 
   @@id([avaliacaoId, areaId])
   @@map("resultado_area")
 }
 
-model TrilhaConteudo {
-  id        String  @id @default(uuid())
-  areaId    String  @map("area_id")
-  titulo    String
-  url       String
-  tipo      String  // curso, vídeo, artigo...
-  nivel     String  // basico, intermediario, avancado...
+/// Trilha de estudos gerada pela IA (Gemini) para uma avaliação concluída.
+model TrilhaIa {
+  avaliacaoId String   @id @map("avaliacao_id")
+  conteudo    Json // { titulo, resumo, etapas: [...] } já validado
+  modelo      String
+  geradaEm    DateTime @default(now()) @updatedAt @map("gerada_em")
 
-  // Relações
-  area      Area    @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  avaliacao Avaliacao @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+
+  @@map("trilhas_ia")
+}
+
+model TrilhaConteudo {
+  id     String @id @default(uuid())
+  areaId Int    @map("area_id")
+  titulo String
+  url    String
+  tipo   String // curso, vídeo, artigo...
+  nivel  String // basico, intermediario, avancado...
+
+  area Area @relation(fields: [areaId], references: [id], onDelete: Cascade)
 
   @@map("trilhas_conteudo")
 }
