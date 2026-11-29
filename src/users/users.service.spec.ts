@@ -1,9 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { createFakePrismaUsuarios } from '../testing/fake-prisma-usuarios.js';
 import { UsersService } from './users.service.js';
 
 describe('UsersService', () => {
@@ -11,7 +14,10 @@ describe('UsersService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UsersService],
+      providers: [
+        UsersService,
+        { provide: PrismaService, useValue: createFakePrismaUsuarios() },
+      ],
     }).compile();
 
     usersService = module.get<UsersService>(UsersService);
@@ -134,6 +140,60 @@ describe('UsersService', () => {
           password: 'super-secret',
         }),
       ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+  });
+
+  describe('update / remove (PATCH e DELETE /users/me)', () => {
+    let id: string;
+
+    beforeEach(async () => {
+      id = (
+        await usersService.register({
+          name: 'Gabriel',
+          email: 'gabriel@example.com',
+          password: 'super-secret',
+        })
+      ).id;
+    });
+
+    it('updates name and e-mail', async () => {
+      const user = await usersService.update(id, {
+        name: 'Gabriel Z',
+        email: 'GZ@Example.com',
+      });
+      expect(user).toMatchObject({ name: 'Gabriel Z', email: 'gz@example.com' });
+    });
+
+    it('refuses an e-mail used by another user', async () => {
+      await usersService.register({
+        name: 'Outro',
+        email: 'outro@example.com',
+        password: 'super-secret',
+      });
+      await expect(
+        usersService.update(id, { email: 'outro@example.com' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('changes the password only with the current password', async () => {
+      await expect(
+        usersService.update(id, { password: 'nova-senha-123', currentPassword: 'errada' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await usersService.update(id, {
+        password: 'nova-senha-123',
+        currentPassword: 'super-secret',
+      });
+      const user = await usersService.validateCredentials({
+        email: 'gabriel@example.com',
+        password: 'nova-senha-123',
+      });
+      expect(user.id).toBe(id);
+    });
+
+    it('removes the account', async () => {
+      await usersService.remove(id);
+      await expect(usersService.findById(id)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

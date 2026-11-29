@@ -5,6 +5,9 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module.js';
 
+// O banco persiste entre execuções: e-mails únicos por execução.
+const run = Date.now();
+
 describe('UsersController (e2e)', () => {
   let app: INestApplication<App>;
   const jwtService = new JwtService();
@@ -37,7 +40,7 @@ describe('UsersController (e2e)', () => {
         .post('/users/register')
         .send({
           name: 'Gabriel',
-          email: 'gabriel.e2e@example.com',
+          email: `gabriel.e2e.${run}@example.com`,
           password: 'super-secret',
         })
         .expect(201);
@@ -45,7 +48,7 @@ describe('UsersController (e2e)', () => {
       expect(response.body.accessToken).toEqual(expect.any(String));
       expect(response.body.user).toMatchObject({
         name: 'Gabriel',
-        email: 'gabriel.e2e@example.com',
+        email: `gabriel.e2e.${run}@example.com`,
       });
       expect(response.body.user).not.toHaveProperty('passwordHash');
 
@@ -54,7 +57,7 @@ describe('UsersController (e2e)', () => {
         { secret: 'test-secret' },
       );
 
-      expect(payload.email).toBe('gabriel.e2e@example.com');
+      expect(payload.email).toBe(`gabriel.e2e.${run}@example.com`);
       expect(payload.role).toBe('user');
     });
 
@@ -63,7 +66,7 @@ describe('UsersController (e2e)', () => {
         .post('/users/register')
         .send({
           name: 'Gabriel',
-          email: 'duplicado@example.com',
+          email: `duplicado.${run}@example.com`,
           password: 'super-secret',
         })
         .expect(201);
@@ -72,7 +75,7 @@ describe('UsersController (e2e)', () => {
         .post('/users/register')
         .send({
           name: 'Outro Usuário',
-          email: 'duplicado@example.com',
+          email: `duplicado.${run}@example.com`,
           password: 'another-secret',
         })
         .expect(409);
@@ -94,7 +97,7 @@ describe('UsersController (e2e)', () => {
     beforeAll(async () => {
       await request(app.getHttpServer()).post('/users/register').send({
         name: 'Login Teste',
-        email: 'login.e2e@example.com',
+        email: `login.e2e.${run}@example.com`,
         password: 'super-secret',
       });
     });
@@ -103,20 +106,20 @@ describe('UsersController (e2e)', () => {
       const response = await request(app.getHttpServer())
         .post('/users/login')
         .send({
-          email: 'login.e2e@example.com',
+          email: `login.e2e.${run}@example.com`,
           password: 'super-secret',
         })
         .expect(200);
 
       expect(response.body.accessToken).toEqual(expect.any(String));
-      expect(response.body.user.email).toBe('login.e2e@example.com');
+      expect(response.body.user.email).toBe(`login.e2e.${run}@example.com`);
     });
 
     it('returns 401 for an incorrect password', () => {
       return request(app.getHttpServer())
         .post('/users/login')
         .send({
-          email: 'login.e2e@example.com',
+          email: `login.e2e.${run}@example.com`,
           password: 'wrong-password',
         })
         .expect(401);
@@ -126,7 +129,7 @@ describe('UsersController (e2e)', () => {
       return request(app.getHttpServer())
         .post('/users/login')
         .send({
-          email: 'unknown.e2e@example.com',
+          email: `unknown.e2e.${run}@example.com`,
           password: 'super-secret',
         })
         .expect(401);

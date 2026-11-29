@@ -8,10 +8,13 @@ interface UserJwtPayload {
   role: 'user';
 }
 
+/** Validade padrão do token do usuário (sobrescreva com JWT_EXPIRES_IN). */
+const DEFAULT_EXPIRES_IN = '7d';
+
 /**
  * Responsável por emitir o access token JWT de um usuário autenticado
  * (cadastro ou login). Mantido separado do UsersService para não misturar
- * a persistência (mocada) com a emissão de token.
+ * a persistência com a emissão de token.
  */
 @Injectable()
 export class UsersAuthService {
@@ -32,6 +35,10 @@ export class UsersAuthService {
       role: 'user',
     };
 
-    return this.jwtService.signAsync(payload, { secret: jwtSecret });
+    return this.jwtService.signAsync(payload, {
+      secret: jwtSecret,
+      expiresIn: (process.env.JWT_EXPIRES_IN?.trim() ||
+        DEFAULT_EXPIRES_IN) as `${number}d`,
+    });
   }
 }
