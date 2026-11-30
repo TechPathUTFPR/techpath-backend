@@ -45,6 +45,9 @@ JWT_EXPIRES_IN=7d
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.8-flash
 GEMINI_FALLBACK_MODELS=
+GEMINI_TIMEOUT_MS=45000
+GEMINI_TOTAL_BUDGET_MS=80000
+GEMINI_THINKING_LEVEL=
 ```
 
 | Variável | Obrigatória | Para que serve |
@@ -55,7 +58,10 @@ GEMINI_FALLBACK_MODELS=
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | para o painel | Login do administrador (`POST /auth/login`) |
 | `GEMINI_API_KEY` | não | Chave do Google AI Studio. Sem ela, `POST /avaliacoes/:id/trilha-ia` responde 503 e o app usa a trilha padrão |
 | `GEMINI_MODEL` | não | Modelo do Gemini (padrão `gemini-3.8-flash`; o `gemini-2.5-flash` não aceita mais novos usuários) |
-| `GEMINI_FALLBACK_MODELS` | não | Modelos reserva, separados por vírgula. Em 429/500/503 a API repete o modelo uma vez; se continuar falhando, ou em 404, tenta o próximo da lista |
+| `GEMINI_FALLBACK_MODELS` | não | Modelos reserva, separados por vírgula. Em 429/500/503, tempo esgotado ou falha de rede a API repete o modelo uma vez; se continuar falhando, ou em 404, tenta o próximo da lista |
+| `GEMINI_TIMEOUT_MS` | não (padrão `45000`) | Tempo máximo de cada chamada ao Gemini |
+| `GEMINI_TOTAL_BUDGET_MS` | não (padrão `80000`) | Tempo total de todas as tentativas e modelos (máx. 95000; o app espera até 100 s) |
+| `GEMINI_THINKING_LEVEL` | não | Envia `thinkingConfig.thinkingLevel` (ex.: `low`) para respostas mais rápidas. Se o modelo recusar (400), deixe vazio |
 
 > Nenhuma chave vai para o repositório: `.env` está no `.gitignore`. Em produção, defina as variáveis no servidor.
 

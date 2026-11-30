@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_GEMINI_MODEL, GeminiClient, GeminiHttpError, modelChain } from './gemini.client.js';
+import { DEFAULT_GEMINI_MODEL, GeminiClient, GeminiHttpError, envMs, modelChain } from './gemini.client.js';
 
 const ok = (text: string) =>
   new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
@@ -18,7 +18,7 @@ describe('GeminiClient (fallback)', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     process.env.GEMINI_API_KEY = 'teste';
     process.env.GEMINI_MODEL = 'principal';
     process.env.GEMINI_FALLBACK_MODELS = 'reserva';
@@ -56,6 +56,32 @@ describe('GeminiClient (fallback)', () => {
     fetchMock.mockReset();
     fetchMock.mockResolvedValueOnce(fail(503)).mockResolvedValueOnce(fail(503)).mockResolvedValueOnce(ok('{}'));
     await expect(run()).resolves.toEqual({ text: '{}', model: 'reserva' });
+  });
+
+  it('tempo esgotado repete o mesmo modelo uma vez', async () => {
+    const hang = (_url: unknown, init: { signal: AbortSignal }) =>
+      new Promise<Response>((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('abort'))));
+    fetchMock.mockImplementationOnce(hang).mockResolvedValueOnce(ok('{}'));
+    await expect(run()).resolves.toEqual({ text: '{}', model: 'principal' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('respeita o orçamento total', async () => {
+    process.env.GEMINI_TIMEOUT_MS = '70000';
+    process.env.GEMINI_TOTAL_BUDGET_MS = '80000';
+    const hang = (_url: unknown, init: { signal: AbortSignal }) =>
+      new Promise<Response>((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('abort'))));
+    fetchMock.mockImplementation(hang);
+    await expect(run()).rejects.toThrow(/Tempo esgotado/);
+    // 70 s gastos: sobram 10 s. Não repete o mesmo modelo (exige 15 s), mas o reserva usa o resto.
+    expect(fetchMock.mock.calls.map((c) => modelOf(c[0]))).toEqual(['principal', 'reserva']);
+  });
+
+  it('envMs aplica padrão e limites', () => {
+    expect(envMs(undefined, 45000, 5000, 120000)).toBe(45000);
+    expect(envMs('abc', 45000, 5000, 120000)).toBe(45000);
+    expect(envMs('1000', 45000, 5000, 120000)).toBe(5000);
+    expect(envMs('999999', 45000, 5000, 120000)).toBe(120000);
   });
 
   it('400/403 não insiste e não troca de modelo', async () => {

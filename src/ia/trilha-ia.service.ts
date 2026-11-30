@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { AvaliacoesService } from '../avaliacoes/avaliacoes.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { GeminiClient, LlmUnavailableError } from './gemini.client.js';
+import { GeminiClient, LlmUnavailableError, geminiTimeoutMs, geminiTotalBudgetMs } from './gemini.client.js';
 import { montarPromptTrilha, normalizarPreferencias } from './trilha-ia.prompt.js';
 import {
   parseTrilhaIa,
@@ -94,8 +94,8 @@ export class TrilhaIaService {
   /** Uma nova tentativa se a LLM responder fora do formato. */
   private async tentarGerar(prompt: string): Promise<{ trilha: TrilhaIa; modelo: string }> {
     let ultimoErro: unknown;
-    // O app espera até 60 s: as duas tentativas somadas ficam dentro de ~50 s.
-    const deadline = Date.now() + 50000;
+    // Mesmo orçamento total do cliente: a nova tentativa por formato só usa o tempo que sobrar.
+    const deadline = Date.now() + geminiTotalBudgetMs();
     for (let tentativa = 0; tentativa < 2; tentativa++) {
       const restante = deadline - Date.now();
       if (tentativa > 0 && restante < 15000) break; // sem tempo para outra tentativa
@@ -103,8 +103,8 @@ export class TrilhaIaService {
         const { text, model } = await this.gemini.generateJson(
           prompt,
           TRILHA_IA_RESPONSE_SCHEMA,
-          30000,
-          Math.min(45000, restante),
+          geminiTimeoutMs(),
+          restante,
         );
         return { trilha: parseTrilhaIa(text), modelo: model };
       } catch (error) {
