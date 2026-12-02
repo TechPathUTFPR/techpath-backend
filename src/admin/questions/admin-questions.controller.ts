@@ -6,20 +6,17 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
-import { AdminGuard } from '../../auth/guards/admin.guard.js';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import { AdminQuestionsService } from './admin-questions.service.js';
 import { CreateQuestionDto } from './dto/create-question.dto.js';
 import { UpdateQuestionDto } from './dto/update-question.dto.js';
 
 /**
- * Gestão das perguntas do questionário (somente administrador).
+ * Gestão das perguntas do questionário (ADMIN e EDITOR; a permissão é
+ * verificada pelo middleware de autorização, ver middleware/regras-acesso.ts).
  * Não existe DELETE de propósito: perguntas são desativadas (RN12).
  */
 @Controller('admin/perguntas')
-@UseGuards(JwtAuthGuard, AdminGuard)
 export class AdminQuestionsController {
   constructor(private readonly questionsService: AdminQuestionsService) {}
 
