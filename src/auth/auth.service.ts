@@ -1,35 +1,64 @@
-import {
-  Injectable,
-  InternalServerErrorException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { LoginDto } from './dto/login.dto.js';
+import { Validador } from '../common/validation.js';
+import { UsuariosService } from '../usuarios/usuarios.service.js';
+import { JwtPayload, PerfilUsuario } from './perfil.js';
+
+export interface UsuarioParaToken {
+  id: string;
+  email: string;
+  perfil: PerfilUsuario;
+}
+
+const EXPIRACAO_PADRAO_SEGUNDOS = 3600;
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly usuariosService: UsuariosService,
+  ) {}
 
-  async login({ email, password }: LoginDto) {
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const adminPassword = process.env.ADMIN_PASSWORD;
-    const jwtSecret = process.env.JWT_SECRET;
+  async registrar(body: unknown) {
+    const usuario = await this.usuariosService.cadastrar(body);
+    return this.respostaComToken(usuario);
+  }
 
-    if (!adminEmail || !adminPassword || !jwtSecret) {
+  async login(body: unknown) {
+    const v = new Validador(body);
+    const email = v.email();
+    const senha = v.texto('senha', { max: 72 });
+    v.lancarSeInvalido();
+
+    const usuario = await this.usuariosService.validarCredenciais(
+      email!,
+      senha!,
+    );
+    return this.respostaComToken(usuario);
+  }
+
+  private async respostaComToken(usuario: UsuarioParaToken) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
       throw new InternalServerErrorException(
-        'Administrator authentication is not configured.',
+        'Autenticação não configurada (JWT_SECRET ausente).',
       );
     }
 
-    if (email !== adminEmail || password !== adminPassword) {
-      throw new UnauthorizedException('Invalid email or password.');
-    }
+    const expiresIn =
+      Number(process.env.JWT_EXPIRES_IN_SECONDS) || EXPIRACAO_PADRAO_SEGUNDOS;
 
-    const accessToken = await this.jwtService.signAsync(
-      { email: adminEmail, role: 'admin' },
-      { secret: jwtSecret },
-    );
+    const payload: JwtPayload = {
+      sub: usuario.id,
+      email: usuario.email,
+      perfil: usuario.perfil,
+    };
 
-    return { accessToken };
+    const accessToken = await this.jwtService.signAsync(payload, {
+      secret,
+      expiresIn,
+    });
+
+    return { accessToken, tokenType: 'Bearer', expiresIn, usuario };
   }
 }

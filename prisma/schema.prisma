@@ -14,25 +14,33 @@ datasource db {
   // PrismaClient via driver adapter (src/prisma/prisma.service.ts).
 }
 
+// Perfis de acesso da API (controle de acesso baseado em perfil / RBAC)
+enum Perfil {
+  ADMIN
+  EDITOR
+  USUARIO
+}
+
 model Usuario {
   id              String      @id @default(uuid())
   nome            String
   email           String      @unique
   senhaHash       String      @map("senha_hash")
   dataNascimento  DateTime?   @map("data_nascimento")
+  perfil          Perfil      @default(USUARIO)
   criadoEm        DateTime    @default(now()) @map("criado_em")
 
   // Relações
   avaliacoes      Avaliacao[]
+  progressos      ProgressoTrilha[]
+  favoritas       TrilhaFavorita[]
 
   @@map("usuarios")
 }
 
 model Area {
   id              String             @id @default(uuid())
-  // Identificador fixo usado na API e nos códigos das perguntas (DEV, UX, QA...).
-  // Opcional no banco para não quebrar linhas já existentes; a API de admin só
-  // trabalha com áreas que tenham código.
+  // Código estável da área no questionário v1 (DEV, UX, QA, DSO, DAD, PRD).
   codigo          String?            @unique
   nome            String
   descricao       String?
@@ -46,6 +54,7 @@ model Area {
   resultados           ResultadoArea[]
   trilhas              TrilhaConteudo[]
   perguntas            Pergunta[]
+  favoritos            TrilhaFavorita[]
 
   @@map("areas")
 }
@@ -57,7 +66,7 @@ model Pergunta {
   enunciado   String
   ordem       Int
   ativa       Boolean       @default(true)
-  // Cada pergunta pertence a uma única área e tem um peso (1,00 na v1).
+  // Cada pergunta pertence a uma única área (1:N) e tem um peso (1,00 na v1).
   areaId      String?       @map("area_id")
   peso        Decimal       @default(1.00) @db.Decimal(4, 2)
   criadoEm    DateTime      @default(now()) @map("criado_em")
@@ -76,6 +85,8 @@ model Pergunta {
 model Alternativa {
   id          String            @id @default(uuid())
   texto       String
+  // Valor da escala do questionário v1 (0 = "Nunca é verdade" ... 4 = "Sempre é verdade").
+  valor       Int?
   perguntaId  String            @map("pergunta_id")
 
   // Relações
@@ -156,16 +167,50 @@ model ResultadoArea {
   @@map("resultado_area")
 }
 
+// Cada linha é uma ETAPA da trilha de estudos da área (ordenada por "ordem").
 model TrilhaConteudo {
   id        String  @id @default(uuid())
   areaId    String  @map("area_id")
+  ordem     Int     @default(0)
   titulo    String
+  descricao String?
+  motivo    String? // "Por que é importante?"
+  topicos   String[] @default([]) // "O que você vai aprender?"
   url       String
   tipo      String  // curso, vídeo, artigo...
   nivel     String  // basico, intermediario, avancado...
 
   // Relações
   area      Area    @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  progressos ProgressoTrilha[]
 
   @@map("trilhas_conteudo")
+}
+
+// N:N usuário <-> etapa de trilha, com payload (data de conclusão)
+model ProgressoTrilha {
+  usuarioId   String   @map("usuario_id")
+  trilhaId    String   @map("trilha_id")
+  concluidaEm DateTime @default(now()) @map("concluida_em")
+
+  usuario     Usuario        @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  trilha      TrilhaConteudo @relation(fields: [trilhaId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, trilhaId])
+  @@index([trilhaId])
+  @@map("progresso_trilha")
+}
+
+// N:N usuário <-> área (trilha favoritada)
+model TrilhaFavorita {
+  usuarioId String   @map("usuario_id")
+  areaId    String   @map("area_id")
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  area      Area     @relation(fields: [areaId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, areaId])
+  @@index([areaId])
+  @@map("trilha_favorita")
 }

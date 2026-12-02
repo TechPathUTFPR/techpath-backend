@@ -26,7 +26,15 @@ export class ProfilePdfService {
   async generate(data: ProfileReportData): Promise<Buffer> {
     validateReportData(data);
 
-    const browser = await puppeteer.launch({ headless: true });
+    const browser = await puppeteer.launch({
+      headless: true,
+      // No Docker usa-se o Chromium do sistema (PUPPETEER_EXECUTABLE_PATH) sem sandbox.
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+      args:
+        process.env.PUPPETEER_NO_SANDBOX === 'true'
+          ? ['--no-sandbox', '--disable-setuid-sandbox']
+          : [],
+    });
 
     try {
       const page = await browser.newPage();
