@@ -61,7 +61,7 @@ export function createProfileRanking(
         points: score.points,
         maximumPoints: score.maximumPoints,
         percentage: score.affinity,
-        justification: `A área ${area.name} ficou na ${position}ª posição, com ${score.affinity}% de afinidade (${score.points} de ${score.maximumPoints} pontos). ${area.description}`,
+        justification: `A área ${area.name} ficou na ${position}ª posição, com ${roundPercentage(score.affinity)}% de afinidade (${score.points} de ${score.maximumPoints} pontos). ${area.description}`,
       };
     }),
     primaryAreas: profile.primaryAreas,
@@ -70,6 +70,11 @@ export function createProfileRanking(
     respostasUniformes: profile.respostasUniformes,
     justification: createProfileJustification(profile),
   };
+}
+
+/** Evita imprimir ruído de ponto flutuante (ex.: 55.00000000000001) nos textos. */
+function roundPercentage(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 function createProfileJustification(profile: ProfileResult): string {

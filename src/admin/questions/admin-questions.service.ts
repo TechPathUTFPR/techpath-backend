@@ -11,6 +11,7 @@ import {
   QuestionWriteView,
 } from './dto/question-response.dto.js';
 import { UpdateQuestionDto } from './dto/update-question.dto.js';
+import { QUESTIONNAIRE_V1_RESPONSE_OPTIONS } from '../../questionnaire/questionnaire-v1.criteria.js';
 
 /** RN13: mínimo de perguntas ativas para a área entrar no questionário. */
 export const MIN_ACTIVE_QUESTIONS_PER_AREA = 5;
@@ -108,7 +109,23 @@ export class AdminQuestionsService {
       const codigo = await this.nextCode(area);
       try {
         const created = (await this.prisma.pergunta.create({
-          data: { codigo, enunciado, ordem, ativa, peso, areaId: area.id },
+          data: {
+            codigo,
+            enunciado,
+            ordem,
+            ativa,
+            peso,
+            areaId: area.id,
+            // Toda pergunta nasce com as 5 alternativas da escala (0 a 4); cada uma
+            // pesa, na área da pergunta, o próprio valor (tabela N:N alternativa_peso).
+            alternativas: {
+              create: QUESTIONNAIRE_V1_RESPONSE_OPTIONS.map((opcao) => ({
+                texto: opcao.label,
+                valor: opcao.value,
+                pesos: { create: [{ areaId: area.id, peso: opcao.value }] },
+              })),
+            },
+          },
           include: { area: true },
         })) as unknown as QuestionRow;
 
@@ -167,13 +184,47 @@ export class AdminQuestionsService {
 
     await this.getRow(id); // 404 se não existir, antes de tentar gravar
 
-    const updated = (await this.prisma.pergunta.update({
-      where: { id },
-      data,
-      include: { area: true },
-    })) as unknown as QuestionRow;
+    const updated = (
+      data.areaId
+        ? await this.updateChangingArea(id, data, data.areaId as string)
+        : await this.prisma.pergunta.update({
+            where: { id },
+            data,
+            include: { area: true },
+          })
+    ) as unknown as QuestionRow;
 
     return this.toWriteView(updated);
+  }
+
+  /** Mudou de área: os pesos das alternativas passam a valer para a nova área. */
+  private updateChangingArea(
+    id: string,
+    data: Record<string, unknown>,
+    areaId: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.pergunta.update({
+        where: { id },
+        data,
+        include: { area: true },
+      });
+      await tx.alternativaPeso.deleteMany({
+        where: { alternativa: { perguntaId: id } },
+      });
+      const alternativas = await tx.alternativa.findMany({
+        where: { perguntaId: id },
+        select: { id: true, valor: true },
+      });
+      await tx.alternativaPeso.createMany({
+        data: alternativas.map((a) => ({
+          alternativaId: a.id,
+          areaId,
+          peso: a.valor ?? 0,
+        })),
+      });
+      return row;
+    });
   }
 
   // ---------------------------------------------------------------- privado

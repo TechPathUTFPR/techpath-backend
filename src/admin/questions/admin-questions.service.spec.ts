@@ -40,11 +40,25 @@ function makePrisma() {
         .fn()
         .mockImplementation(({ data }) => Promise.resolve(row(data))),
     },
+    alternativa: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'alt-0', valor: 0 },
+        { id: 'alt-4', valor: 4 },
+      ]),
+    },
+    alternativaPeso: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 2 }),
+      createMany: vi.fn().mockResolvedValue({ count: 2 }),
+    },
+    $transaction: vi.fn(),
   };
 }
 
 function build() {
   const prisma = makePrisma();
+  prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
+    fn(prisma),
+  );
   const service = new AdminQuestionsService(prisma as never);
   return { prisma, service };
 }
@@ -78,6 +92,14 @@ describe('AdminQuestionsService', () => {
           ativa: true,
           peso: 1,
           areaId: 'area-dev',
+          // nasce com as 5 alternativas da escala 0-4, pesando na área da pergunta
+          alternativas: {
+            create: [0, 1, 2, 3, 4].map((valor) => ({
+              texto: expect.any(String),
+              valor,
+              pesos: { create: [{ areaId: 'area-dev', peso: valor }] },
+            })),
+          },
         },
         include: { area: true },
       });
@@ -274,6 +296,14 @@ describe('AdminQuestionsService', () => {
       expect(prisma.pergunta.update.mock.calls[0][0].data).toEqual({
         peso: 2,
         areaId: 'area-qa',
+      });
+      // os pesos N:N das alternativas migram para a nova área
+      expect(prisma.alternativaPeso.deleteMany).toHaveBeenCalled();
+      expect(prisma.alternativaPeso.createMany).toHaveBeenCalledWith({
+        data: [
+          { alternativaId: 'alt-0', areaId: 'area-qa', peso: 0 },
+          { alternativaId: 'alt-4', areaId: 'area-qa', peso: 4 },
+        ],
       });
     });
 
