@@ -1034,6 +1034,7 @@ const schemas: Record<string, Json> = {
   UsuarioAtualizar: objeto({
     nome: texto({ maxLength: 120 }),
     email: texto({ format: 'email' }),
+    senhaAtual: texto({ minLength: 6, maxLength: 72, format: 'password', description: 'Obrigatória quando senha for informada.' }),
     senha: texto({ minLength: 6, maxLength: 72, format: 'password' }),
     dataNascimento: nullable(texto({ format: 'date' })),
     perfil,

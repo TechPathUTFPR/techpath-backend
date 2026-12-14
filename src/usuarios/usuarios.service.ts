@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -100,10 +102,36 @@ export class UsuariosService {
     const v = new Validador(body);
     const nome = v.texto('nome', { obrigatorio: false, max: 120 });
     const email = v.email('email', false);
+    const senhaAtual = v.senha('senhaAtual', false);
     const senha = v.senha('senha', false);
     const dataNascimento = v.data('dataNascimento');
     const perfil = v.opcao<PerfilUsuario>('perfil', PERFIS, false);
     v.lancarSeInvalido();
+
+    let senhaHash: string | undefined;
+    if (senha !== undefined) {
+      if (senhaAtual === undefined) {
+        throw new BadRequestException('Informe a senha atual para alterar a senha.');
+      }
+
+      const usuario = await this.prisma.usuario.findUnique({
+        where: { id },
+        select: { senhaHash: true },
+      });
+      if (!usuario) throw new NotFoundException('Usuário não encontrado.');
+
+      const atualConfere = await bcrypt.compare(senhaAtual, usuario.senhaHash);
+      if (!atualConfere) {
+        throw new UnauthorizedException('Senha atual incorreta.');
+      }
+
+      const novaIgualAtual = await bcrypt.compare(senha, usuario.senhaHash);
+      if (novaIgualAtual) {
+        throw new ConflictException('A nova senha deve ser diferente da senha atual.');
+      }
+
+      senhaHash = await bcrypt.hash(senha, SALT_ROUNDS);
+    }
 
     // Quem pode mudar o perfil é decidido no AutorizacaoMiddleware.
     const dados = semUndefined({
@@ -111,7 +139,7 @@ export class UsuariosService {
       email,
       dataNascimento,
       perfil,
-      senhaHash: senha ? await bcrypt.hash(senha, SALT_ROUNDS) : undefined,
+      senhaHash,
     });
     exigirAlgumCampo(dados);
 
@@ -160,5 +188,4 @@ export class UsuariosService {
       select: USUARIO_PUBLICO,
     });
   }
-
 }
