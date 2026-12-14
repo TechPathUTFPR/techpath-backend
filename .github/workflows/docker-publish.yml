@@ -16,7 +16,58 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # O lint não executa o Puppeteer; não é preciso baixar o Chrome.
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+  test:
+    name: Testes unitários
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # Os testes mockam o Puppeteer; não é preciso baixar o Chrome.
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
   build-and-push:
+    needs: [lint, test]
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -25,21 +76,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Set up Node
-        if: github.event_name == 'pull_request'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'npm'
-
-      - name: Install dependencies
-        if: github.event_name == 'pull_request'
-        run: npm ci
-
-      - name: Lint
-        if: github.event_name == 'pull_request'
-        run: npm run lint
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
