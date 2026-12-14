@@ -12,11 +12,24 @@ const PAGINA_SWAGGER = `<!DOCTYPE html>
     <div id="swagger-ui"></div>
     <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
     <script>
-      window.ui = SwaggerUIBundle({
-        url: '/openapi.json',
-        dom_id: '#swagger-ui',
-        persistAuthorization: true,
-      });
+      const base = window.location.pathname.replace(/\\/docs\\/?$/, '');
+      fetch(base + '/openapi.json')
+        .then((resposta) => {
+          if (!resposta.ok) throw new Error('HTTP ' + resposta.status);
+          return resposta.json();
+        })
+        .then((spec) => {
+          spec.servers = [{ url: base || '/', description: 'Servidor atual' }];
+          window.ui = SwaggerUIBundle({
+            spec,
+            dom_id: '#swagger-ui',
+            persistAuthorization: true,
+          });
+        })
+        .catch((erro) => {
+          document.getElementById('swagger-ui').textContent =
+            'Não foi possível carregar a especificação OpenAPI (' + erro.message + ').';
+        });
     </script>
   </body>
 </html>`;
