@@ -102,7 +102,7 @@ export class UsuariosService {
     const v = new Validador(body);
     const nome = v.texto('nome', { obrigatorio: false, max: 120 });
     const email = v.email('email', false);
-    const senhaAtual = v.senha('senhaAtual', false);
+    const senhaAtual = v.senhaParaConferir('senhaAtual');
     const senha = v.senha('senha', false);
     const dataNascimento = v.data('dataNascimento');
     const perfil = v.opcao<PerfilUsuario>('perfil', PERFIS, false);
@@ -122,7 +122,9 @@ export class UsuariosService {
 
       const atualConfere = await bcrypt.compare(senhaAtual, usuario.senhaHash);
       if (!atualConfere) {
-        throw new UnauthorizedException('Senha atual incorreta.');
+        // 400 e não 401: o usuário está autenticado, só errou o campo.
+        // Um 401 aqui faz o frontend tratar como sessão expirada e deslogar.
+        throw new BadRequestException('Senha atual incorreta.');
       }
 
       const novaIgualAtual = await bcrypt.compare(senha, usuario.senhaHash);

@@ -1,6 +1,21 @@
 import { BadRequestException } from '@nestjs/common';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * E-mail no formato usuario@dominio.tld:
+ * - parte local com letras, números e . _ % + - (sem começar/terminar com ponto e sem "..");
+ * - domínio com um ou mais rótulos separados por ponto;
+ * - final (TLD) com pelo menos 2 letras, então "nome@gmai" e "nome@gmail.c" são recusados.
+ */
+const EMAIL_REGEX =
+  /^([A-Za-z0-9._%+-]{1,64})@((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63})$/;
+
+export function emailValido(valor: string): boolean {
+  if (valor.length > 254) return false;
+  const partes = EMAIL_REGEX.exec(valor);
+  if (!partes) return false;
+  const local = partes[1];
+  return !local.startsWith('.') && !local.endsWith('.') && !local.includes('..');
+}
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -58,7 +73,7 @@ export class Validador {
   email(campo = 'email', obrigatorio = true): string | undefined {
     const valor = this.texto(campo, { obrigatorio, max: 254 });
     if (valor === undefined) return undefined;
-    if (!EMAIL_REGEX.test(valor)) {
+    if (!emailValido(valor)) {
       this.erros.push(`${campo} deve ser um e-mail válido.`);
       return undefined;
     }
@@ -73,6 +88,21 @@ export class Validador {
     }
     if (typeof valor !== 'string' || valor.length < 6 || valor.length > 72) {
       this.erros.push(`${campo} deve ter entre 6 e 72 caracteres.`);
+      return undefined;
+    }
+    return valor;
+  }
+
+  /**
+   * Senha digitada só para conferir com a salva (ex.: senha atual).
+   * Não aplica a regra de tamanho da senha nova: qualquer valor errado
+   * deve resultar em "Senha atual incorreta.", e não em erro de formato.
+   */
+  senhaParaConferir(campo: string): string | undefined {
+    const valor = this.body[campo];
+    if (valor === undefined || valor === null || valor === '') return undefined;
+    if (typeof valor !== 'string' || valor.length > 72) {
+      this.erros.push('Senha atual incorreta.');
       return undefined;
     }
     return valor;

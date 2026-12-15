@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { exigirAlgumCampo, semUndefined, Validador } from './validation.js';
+import { emailValido, exigirAlgumCampo, semUndefined, Validador } from './validation.js';
 
 describe('Validador', () => {
   it('aceita um corpo válido e normaliza texto e e-mail', () => {
@@ -84,5 +84,33 @@ describe('Validador', () => {
   it('exigirAlgumCampo rejeita objeto vazio', () => {
     expect(() => exigirAlgumCampo({})).toThrow(BadRequestException);
     expect(() => exigirAlgumCampo({ a: 1 })).not.toThrow();
+  });
+});
+
+describe('emailValido', () => {
+  it.each([
+    'maria@example.com',
+    'erickazevedo@alunos.utfpr.edu.br',
+    'nome.sobrenome+tag@gmail.com',
+    'a_b-c@sub-dominio.com.br',
+  ])('aceita %s', (email) => {
+    expect(emailValido(email)).toBe(true);
+  });
+
+  it.each([
+    'karolini@gmai',
+    'karolinibau06@gmail.c',
+    'sem-arroba.com',
+    'nome@',
+    '@dominio.com',
+    'nome@dominio..com',
+    'nome@-dominio.com',
+    '.nome@dominio.com',
+    'nome.@dominio.com',
+    'no..me@dominio.com',
+    'nome com espaco@dominio.com',
+    'nome@dominio.c0m',
+  ])('recusa %s', (email) => {
+    expect(emailValido(email)).toBe(false);
   });
 });
