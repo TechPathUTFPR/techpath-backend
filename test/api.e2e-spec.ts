@@ -500,7 +500,8 @@ describe('API TechPath (e2e)', () => {
         .patch(`/usuarios/${me.body.id}`)
         .set(auth(usuarioToken))
         .send({ senhaAtual: 'senha-errada', senha: 'senha-nova123' })
-        .expect(401);
+        // 400 (e não 401): o usuário está logado, só errou o campo.
+        .expect(400);
 
       await http
         .patch(`/usuarios/${me.body.id}`)

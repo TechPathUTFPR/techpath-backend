@@ -1,5 +1,5 @@
 import * as bcrypt from 'bcryptjs';
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { UsuariosService } from './usuarios.service.js';
 
@@ -20,7 +20,7 @@ describe('UsuariosService atualizar senha', () => {
 
     await expect(
       service.atualizar('user-1', { senhaAtual: 'senha-errada', senha: 'senha-nova' }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('recusa nova senha igual à atual', async () => {
@@ -40,5 +40,16 @@ describe('UsuariosService atualizar senha', () => {
 
     const dados = prisma.usuario.update.mock.calls[0][0].data as { senhaHash: string };
     expect(await bcrypt.compare('senha-nova', dados.senhaHash)).toBe(true);
+  });
+
+  it('recusa e-mail sem domínio completo ao editar o cadastro', async () => {
+    const { service, prisma } = criarServico('hash');
+
+    for (const email of ['karolini@gmai', 'karolinibau06@gmail.c']) {
+      await expect(service.atualizar('user-1', { email })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    }
+    expect(prisma.usuario.update).not.toHaveBeenCalled();
   });
 });

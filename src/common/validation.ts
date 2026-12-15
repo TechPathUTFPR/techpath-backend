@@ -1,6 +1,21 @@
 import { BadRequestException } from '@nestjs/common';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * E-mail no formato usuario@dominio.tld:
+ * - parte local com letras, números e . _ % + - (sem começar/terminar com ponto e sem "..");
+ * - domínio com um ou mais rótulos separados por ponto;
+ * - final (TLD) com pelo menos 2 letras, então "nome@gmai" e "nome@gmail.c" são recusados.
+ */
+const EMAIL_REGEX =
+  /^([A-Za-z0-9._%+-]{1,64})@((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63})$/;
+
+export function emailValido(valor: string): boolean {
+  if (valor.length > 254) return false;
+  const partes = EMAIL_REGEX.exec(valor);
+  if (!partes) return false;
+  const local = partes[1];
+  return !local.startsWith('.') && !local.endsWith('.') && !local.includes('..');
+}
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -58,7 +73,7 @@ export class Validador {
   email(campo = 'email', obrigatorio = true): string | undefined {
     const valor = this.texto(campo, { obrigatorio, max: 254 });
     if (valor === undefined) return undefined;
-    if (!EMAIL_REGEX.test(valor)) {
+    if (!emailValido(valor)) {
       this.erros.push(`${campo} deve ser um e-mail válido.`);
       return undefined;
     }
