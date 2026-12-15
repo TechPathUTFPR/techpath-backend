@@ -52,4 +52,26 @@ describe('UsuariosService atualizar senha', () => {
     }
     expect(prisma.usuario.update).not.toHaveBeenCalled();
   });
+
+  it('senha atual curta ou errada responde "Senha atual incorreta." e não erro de formato', async () => {
+    const senhaHash = await bcrypt.hash('senha-atual', 10);
+    const { service, prisma } = criarServico(senhaHash);
+
+    for (const senhaAtual of ['12345', 'outra-senha-qualquer']) {
+      await expect(
+        service.atualizar('user-1', { senhaAtual, senha: 'senha-nova' }),
+      ).rejects.toThrow('Senha atual incorreta.');
+    }
+    expect(prisma.usuario.update).not.toHaveBeenCalled();
+  });
+
+  it('ignora senha atual preenchida quando não há senha nova', async () => {
+    const { service, prisma } = criarServico('hash');
+
+    await service.atualizar('user-1', { nome: 'Karol', senhaAtual: '12345' });
+
+    expect(prisma.usuario.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { nome: 'Karol' } }),
+    );
+  });
 });

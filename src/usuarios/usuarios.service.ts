@@ -102,7 +102,7 @@ export class UsuariosService {
     const v = new Validador(body);
     const nome = v.texto('nome', { obrigatorio: false, max: 120 });
     const email = v.email('email', false);
-    const senhaAtual = v.senha('senhaAtual', false);
+    const senhaAtual = v.senhaParaConferir('senhaAtual');
     const senha = v.senha('senha', false);
     const dataNascimento = v.data('dataNascimento');
     const perfil = v.opcao<PerfilUsuario>('perfil', PERFIS, false);

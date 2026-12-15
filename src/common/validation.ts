@@ -93,6 +93,21 @@ export class Validador {
     return valor;
   }
 
+  /**
+   * Senha digitada só para conferir com a salva (ex.: senha atual).
+   * Não aplica a regra de tamanho da senha nova: qualquer valor errado
+   * deve resultar em "Senha atual incorreta.", e não em erro de formato.
+   */
+  senhaParaConferir(campo: string): string | undefined {
+    const valor = this.body[campo];
+    if (valor === undefined || valor === null || valor === '') return undefined;
+    if (typeof valor !== 'string' || valor.length > 72) {
+      this.erros.push('Senha atual incorreta.');
+      return undefined;
+    }
+    return valor;
+  }
+
   inteiro(
     campo: string,
     opts: { obrigatorio?: boolean; min?: number; max?: number } = {},
