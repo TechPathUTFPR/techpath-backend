@@ -285,6 +285,21 @@ describe('API TechPath (e2e)', () => {
       expect(res.body.justificativa).toEqual(expect.any(String));
     });
 
+    it('download do relatório concluído retorna um PDF', async () => {
+      const res = await http
+        .get(`/avaliacoes/${avaliacaoId}/relatorio`)
+        .set(auth(usuarioToken))
+        .buffer(true)
+        .parse((response, callback) => {
+          const chunks: Buffer[] = [];
+          response.on('data', (chunk: Buffer) => chunks.push(chunk));
+          response.on('end', () => callback(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect(res.headers['content-type']).toMatch(/^application\/pdf/);
+      expect(res.body.subarray(0, 4).toString('ascii')).toBe('%PDF');
+    });
+
     it('histórico mostra a área principal e o percentual', async () => {
       const res = await http
         .get('/avaliacoes')
@@ -471,6 +486,33 @@ describe('API TechPath (e2e)', () => {
 
     it('rota sem regra na tabela é negada (404)', async () => {
       await http.get('/rota-inexistente').set(auth(adminToken)).expect(404);
+    });
+  });
+
+  describe('atualização de senha', () => {
+    it('valida senha atual e bloqueia reutilização', async () => {
+      const me = await http
+        .get('/auth/me')
+        .set(auth(usuarioToken))
+        .expect(200);
+
+      await http
+        .patch(`/usuarios/${me.body.id}`)
+        .set(auth(usuarioToken))
+        .send({ senhaAtual: 'senha-errada', senha: 'senha-nova123' })
+        .expect(401);
+
+      await http
+        .patch(`/usuarios/${me.body.id}`)
+        .set(auth(usuarioToken))
+        .send({ senhaAtual: 'senha123', senha: 'senha123' })
+        .expect(409);
+
+      await http
+        .patch(`/usuarios/${me.body.id}`)
+        .set(auth(usuarioToken))
+        .send({ senhaAtual: 'senha123', senha: 'senha-nova123' })
+        .expect(200);
     });
   });
 });

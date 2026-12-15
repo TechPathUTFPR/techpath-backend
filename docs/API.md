@@ -423,6 +423,8 @@ Qualquer usuário autenticado.
 
 Um USUARIO ou EDITOR só pode alterar os próprios dados e não pode alterar o campo `perfil` (somente ADMIN).
 
+Para alterar a senha, envie `senhaAtual` e `senha`. A senha atual precisa estar correta e a nova precisa ser diferente.
+
 | Parâmetro | Local | Descrição |
 |---|---|---|
 | `id` | caminho | Identificador (UUID). |
